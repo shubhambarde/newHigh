@@ -41,7 +41,16 @@ tr.detail>td{padding:14px 12px;background:var(--card);white-space:normal;text-al
 .pill[aria-pressed=true]{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .dl{margin-left:auto;padding:5px 12px;font-size:13px;background:var(--acc);color:var(--bg);border-color:var(--acc);font-weight:600}
 .chks{display:flex;gap:6px 14px;flex-wrap:wrap;align-items:center;margin-bottom:10px;font-size:13px}.chk{display:flex;gap:4px;align-items:center;cursor:pointer}
-.mxw{overflow-x:auto}.mx{min-width:540px;font-size:13px}.mr{display:grid;grid-template-columns:1.4fr repeat(6,.8fr) 1fr 1fr;gap:4px;padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}.mr>:first-child{text-align:left;font-weight:600}.mh{color:var(--mute);font-weight:600}.tick{color:var(--up);font-weight:800}.mute{color:var(--mute)}
+.mxw{overflow-x:auto}.mx{min-width:700px;font-size:13px}.mr{display:grid;grid-template-columns:2.4fr repeat(6,.8fr) 1fr 1fr;gap:4px;padding:6px 4px;border-bottom:1px solid var(--line);text-align:center}.mr>:first-child{text-align:left;font-weight:600}.mh{color:var(--mute);font-weight:600}.tick{color:var(--up);font-weight:800}.mute{color:var(--mute)}
+.live{background:var(--up);color:var(--bg);border-radius:99px;padding:1px 8px;font-size:11px;font-weight:700;margin-left:6px;vertical-align:1px}
+[hidden]{display:none!important}
+.nm{display:block;font-weight:400;color:var(--mute);font-size:12px;white-space:normal;line-height:1.25}
+.ind{display:block;font-size:11px;color:var(--acc);font-weight:600;white-space:normal}
+.wkbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+details.ig{border:1px solid var(--line);border-radius:10px;margin-bottom:8px;background:var(--card)}
+details.ig>summary{padding:11px 14px;cursor:pointer;font-weight:600;display:flex;justify-content:space-between;gap:10px}
+details.ig>summary span:last-child{color:var(--up)}
+details.ig .grid{padding:0 12px 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
 .st{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px}
 .st b{display:block;font-size:14px}
@@ -56,18 +65,26 @@ tr.detail>td{padding:14px 12px;background:var(--card);white-space:normal;text-al
 <p class="sub" id="src"></p>
 <div class="bar">
   <select id="yr" aria-label="Year"></select>
+  <div class="seg" role="group" aria-label="View"><button id="vd" aria-pressed="true">Daily</button><button id="vw" aria-pressed="false">Weekly</button></div>
   <div class="seg" role="group" aria-label="Highs or lows"><button id="mh" aria-pressed="true">New highs</button><button id="ml" aria-pressed="false">New lows</button></div>
-  <input type="search" id="q" placeholder="Filter stocks by symbol" aria-label="Filter stocks by symbol">
+  <input type="search" id="q" placeholder="Filter by symbol, company or industry" aria-label="Filter by symbol, company or industry">
   <label class="file">Upload CSV files<input type="file" id="f" accept=".csv" multiple hidden></label>
   <button id="demo">Use sample data</button>
 </div>
-<div class="wrap"><table><thead><tr><th>Date</th><th>5 day</th><th>14 day</th><th>1 month</th><th>3 month</th><th>6 month</th><th>1 year</th></tr></thead>
-<tbody id="rows"></tbody></table></div>
-<p class="note">Each row is a trading day. The numbers count stocks that traded that day at their highest (New highs) or lowest (New lows) level of the last 5, 14, 21 (1 month), 63 (3 months), 126 (6 months) or 252 (1 year) trading days. Click a day or a number to see the stocks. Stocks at a 1-year extreme also appear in every shorter period. Upload the yearly files made by the script (select all of them at once), or a single price CSV with columns <b>symbol, date, close</b> (optional <b>high</b> and <b>low</b>). Data stays in your browser. Sample data is randomly generated, not real prices.</p>
+<div id="dayview"><div class="wrap"><table><thead><tr><th>Date</th><th>5 day</th><th>14 day</th><th>1 month</th><th>3 month</th><th>6 month</th><th>1 year</th></tr></thead>
+<tbody id="rows"></tbody></table></div></div>
+<div id="weekview" hidden><div class="wkbar"><label>Week <select id="wk"></select></label><span id="wsum" class="sub" style="margin:0"></span><button class="dl" id="wdl" style="margin-left:auto">Download Excel</button></div><div id="wbody"></div></div>
+<p class="note">Weekly view: pick a week to see which industries had stocks at a new 52-week (252 trading day) high or low during it, with the stocks listed under each industry. Each row is a trading day. The numbers count stocks that traded that day at their highest (New highs) or lowest (New lows) level of the last 5, 14, 21 (1 month), 63 (3 months), 126 (6 months) or 252 (1 year) trading days. Click a day or a number to see the stocks. Stocks at a 1-year extreme also appear in every shorter period. Upload the yearly files made by the script (select all of them at once), or a single price CSV with columns <b>symbol, date, close</b> (optional <b>high</b> and <b>low</b>). Data stays in your browser. Sample data is randomly generated, not real prices.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
 const P=[{n:5,l:"5 day"},{n:14,l:"14 day"},{n:21,l:"1 month"},{n:63,l:"3 month"},{n:126,l:"6 month"},{n:252,l:"1 year"}];
+const TODAY=new Date().toLocaleDateString("en-CA",{timeZone:"Asia/Kolkata"});
+let VER="",META={},view="day",wk=null;
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const info=sym=>META[sym]||["",""];
+const nmHtml=sym=>{const [n,i]=info(sym);return (n?`<span class="nm">${esc(n)}</span>`:"")+(i?`<span class="ind">${esc(i)}</span>`:"")};
+const match=(sym,q)=>(sym+" "+info(sym).join(" ")).toUpperCase().includes(q);
 let DH={},DL={},mode="high",days=[],open=null,op=0,srcText="",SRC={},year=null;
 const $=id=>document.getElementById(id);
 
@@ -136,22 +153,22 @@ const cur=()=>mode==="high"?DH:DL;
 const fmt=d=>new Date(d+"T00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short",year:"numeric"});
 function shown(d){
   const q=$("q").value.trim().toUpperCase();
-  return (cur()[d][op]||[]).filter(s=>s.sym.toUpperCase().includes(q)).sort((a,b)=>b.chg-a.chg);
+  return (cur()[d][op]||[]).filter(s=>match(s.sym,q)).sort((a,b)=>b.chg-a.chg);
 }
 let cmp=false,sel=[true,true,true,false,false,false];
 function commonList(d){
   const M={},q=$("q").value.trim().toUpperCase();
   P.forEach((p,k)=>(cur()[d][k]||[]).forEach(x=>{(M[x.sym]??={sym:x.sym,close:x.close,chg:x.chg,hit:P.map(()=>false)}).hit[k]=true}));
-  return Object.values(M).filter(x=>x.sym.toUpperCase().includes(q)&&sel.every((on,k)=>!on||x.hit[k])).sort((a,b)=>b.hit.lastIndexOf(true)-a.hit.lastIndexOf(true)||b.chg-a.chg);
+  return Object.values(M).filter(x=>match(x.sym,q)&&sel.every((on,k)=>!on||x.hit[k])).sort((a,b)=>b.hit.lastIndexOf(true)-a.hit.lastIndexOf(true)||b.chg-a.chg);
 }
 async function download(d){
   let rows;
   if(cmp){
     const l=commonList(d);if(!l.length)return;
-    rows=l.map(x=>{const r={Symbol:x.sym,Date:d};P.forEach((p,k)=>r[p.l+" "+mode]=x.hit[k]?"Yes":"");r.Close=+x.close.toFixed(2);r["Day change %"]=+x.chg.toFixed(2);return r});
+    rows=l.map(x=>{const r={Symbol:x.sym,Company:info(x.sym)[0],Industry:info(x.sym)[1],Date:d};P.forEach((p,k)=>r[p.l+" "+mode]=x.hit[k]?"Yes":"");r.Close=+x.close.toFixed(2);r["Day change %"]=+x.chg.toFixed(2);return r});
   }else{
     const l=shown(d);if(!l.length)return;
-    rows=l.map(x=>({Symbol:x.sym,Date:d,Period:P[op].l+" "+mode,"Close":+x.close.toFixed(2),"Day change %":+x.chg.toFixed(2),[mode==="high"?"Above prior high %":"Below prior low %"]:(x.gap==null?"":+x.gap.toFixed(2))}));
+    rows=l.map(x=>({Symbol:x.sym,Company:info(x.sym)[0],Industry:info(x.sym)[1],Date:d,Period:P[op].l+" "+mode,"Close":+x.close.toFixed(2),"Day change %":+x.chg.toFixed(2),[mode==="high"?"Above prior high %":"Below prior low %"]:(x.gap==null?"":+x.gap.toFixed(2))}));
   }
   const tag=cmp?"common":P[op].l.replace(" ","");
   try{
@@ -173,19 +190,20 @@ function detail(d){
   if(cmp){
     list=commonList(d);
     const checks=P.map((p,k)=>`<label class="chk"><input type="checkbox" data-sel="${k}" ${sel[k]?"checked":""}> ${p.l}</label>`).join("");
-    body=`<div class="chks">Stocks at a ${mode} in all of: ${checks}</div>`+(list.length?`<div class="mxw"><div class="mx"><div class="mr mh"><span>Symbol</span>${P.map(p=>`<span>${p.l}</span>`).join("")}<span>Close</span><span>Day</span></div>${list.map(x=>`<div class="mr"><span>${x.sym}</span>${x.hit.map(h=>`<span class="${h?"tick":"mute"}">${h?"✓":"–"}</span>`).join("")}<span>${x.close.toFixed(2)}</span><span class="${x.chg>=0?"up":"dn"}">${x.chg>=0?"+":""}${x.chg.toFixed(1)}%</span></div>`).join("")}</div></div>`:`<div class="none">No common stocks for these periods on this day.</div>`);
+    body=`<div class="chks">Stocks at a ${mode} in all of: ${checks}</div>`+(list.length?`<div class="mxw"><div class="mx"><div class="mr mh"><span>Stock</span>${P.map(p=>`<span>${p.l}</span>`).join("")}<span>Close</span><span>Day</span></div>${list.map(x=>`<div class="mr"><span>${x.sym}${nmHtml(x.sym)}</span>${x.hit.map(h=>`<span class="${h?"tick":"mute"}">${h?"✓":"–"}</span>`).join("")}<span>${x.close.toFixed(2)}</span><span class="${x.chg>=0?"up":"dn"}">${x.chg>=0?"+":""}${x.chg.toFixed(1)}%</span></div>`).join("")}</div></div>`:`<div class="none">No common stocks for these periods on this day.</div>`);
   }else{
     list=shown(d);
-    body=list.length?`<div class="grid">${list.map(x=>`<div class="st"><b>${x.sym}</b>${x.close.toFixed(2)} <span class="${x.chg>=0?"up":"dn"}">${x.chg>=0?"+":""}${x.chg.toFixed(2)}%</span>${x.gap==null?"":`<br><span class="${mode==="high"?"up":"dn"}">${x.gap.toFixed(2)}%</span> ${mode==="high"?"above prior high":"below prior low"}`}</div>`).join("")}</div>`:`<div class="none">No stocks at a ${P[op].l} ${mode} on this day${$("q").value.trim()?" matching your filter":""}.</div>`;
+    body=list.length?`<div class="grid">${list.map(x=>`<div class="st"><b>${x.sym}</b>${nmHtml(x.sym)}${x.close.toFixed(2)} <span class="${x.chg>=0?"up":"dn"}">${x.chg>=0?"+":""}${x.chg.toFixed(2)}%</span>${x.gap==null?"":`<br><span class="${mode==="high"?"up":"dn"}">${x.gap.toFixed(2)}%</span> ${mode==="high"?"above prior high":"below prior low"}`}</div>`).join("")}</div>`:`<div class="none">No stocks at a ${P[op].l} ${mode} on this day${$("q").value.trim()?" matching your filter":""}.</div>`;
   }
   return `<tr class="detail"><td colspan="7"><div class="pills">${pills}<button class="dl" data-dl="${d}" ${list.length?"":"disabled"}>Download Excel (${list.length})</button></div>${body}</td></tr>`;
 }
 function render(){
   $("rows").innerHTML=days.map(d=>{
     const cells=P.map((p,k)=>{const c=(cur()[d][k]||[]).length;return `<td><button data-d="${d}" data-k="${k}" class="${c?"":"zero"}${open===d&&op===k?" on":""}" aria-label="${p.l} highs on ${fmt(d)}: ${c}">${c}</button></td>`}).join("");
-    return `<tr class="${open===d?"open":""}"><td><button data-d="${d}" aria-expanded="${open===d}">${fmt(d)}</button></td>${cells}</tr>`+(open===d?detail(d):"");
+    return `<tr class="${open===d?"open":""}"><td><button data-d="${d}" aria-expanded="${open===d}">${fmt(d)}${d===TODAY?' <span class="live">Today</span>':""}</button></td>${cells}</tr>`+(open===d?detail(d):"");
   }).join("")||`<tr><td colspan="7" style="padding:24px;text-align:center;color:var(--mute)">No data yet. Upload a price CSV or use the sample data.</td></tr>`;
   $("src").textContent=srcText;
+  if(view==="week")renderWeek();
 }
 $("rows").onclick=e=>{
   const b=e.target.closest("button");if(!b)return;
@@ -196,6 +214,44 @@ $("rows").onclick=e=>{
   else open=open===d?null:d;
   render();
 };
+
+const mon=d=>{const t=new Date(d+"T00:00:00Z");t.setUTCDate(t.getUTCDate()-((t.getUTCDay()+6)%7));return t.toISOString().slice(0,10)};
+const sdate=d=>new Date(d+"T00:00").toLocaleDateString("en-IN",{weekday:"short",day:"numeric",month:"short"});
+function weekData(w){
+  const M={},q=$("q").value.trim().toUpperCase();
+  days.filter(d=>mon(d)===w).sort().forEach(d=>(cur()[d][5]||[]).forEach(x=>{
+    if(!match(x.sym,q))return;
+    const e=M[x.sym]??={sym:x.sym,dates:[],close:0,chg:0};e.dates.push(d);e.close=x.close;e.chg=x.chg}));
+  const G={};Object.values(M).forEach(e=>{(G[info(e.sym)[1]||"Unclassified"]??=[]).push(e)});
+  return Object.entries(G).map(([ind,l])=>({ind,l:l.sort((a,b)=>b.dates.length-a.dates.length||b.chg-a.chg)})).sort((a,b)=>b.l.length-a.l.length||a.ind.localeCompare(b.ind));
+}
+function renderWeek(){
+  const weeks=[...new Set(days.map(mon))].sort().reverse();
+  if(!weeks.includes(wk))wk=weeks[0];
+  $("wk").innerHTML=weeks.map(w=>{const n=weekData(w).reduce((a,g)=>a+g.l.length,0);return `<option value="${w}" ${w===wk?"selected":""}>Week of ${sdate(w)}${w===mon(TODAY)?" (this week)":""} · ${n}</option>`}).join("");
+  const G=weekData(wk),total=G.reduce((a,g)=>a+g.l.length,0),nd=days.filter(d=>mon(d)===wk).length;
+  $("wsum").textContent=`${total} stock${total===1?"":"s"} in ${G.length} industr${G.length===1?"y":"ies"} hit a 52-week ${mode} (${nd} trading day${nd===1?"":"s"} so far).`;
+  $("wdl").disabled=!total;
+  $("wbody").innerHTML=G.length?G.map((g,i)=>`<details class="ig" ${i<3?"open":""}><summary><span>${esc(g.ind)}</span><span>${g.l.length} stock${g.l.length===1?"":"s"}</span></summary><div class="grid">${g.l.map(e=>`<div class="st"><b>${e.sym}</b>${nmHtml(e.sym).replace(/<span class="ind">.*?<\/span>/,"")}${e.close.toFixed(2)} <span class="${e.chg>=0?"up":"dn"}">${e.chg>=0?"+":""}${e.chg.toFixed(2)}%</span><br><span class="mute">${e.dates.map(sdate).join(", ")}</span></div>`).join("")}</div></details>`).join(""):`<div class="none">No stocks at a 52-week ${mode} in this week.</div>`;
+}
+async function saveRows(rows,sheet,fname){
+  try{
+    let data,ext;
+    if(window.XLSX){
+      const ws=XLSX.utils.json_to_sheet(rows);ws["!cols"]=Object.keys(rows[0]).map(()=>({wch:18}));
+      const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,sheet);
+      data=new Blob([XLSX.write(wb,{type:"array",bookType:"xlsx"})]);ext="xlsx";
+    }else{const h=Object.keys(rows[0]);data=new Blob([[h.join(","),...rows.map(r=>h.map(k=>JSON.stringify(r[k]??"")).join(","))].join("\n")],{type:"text/csv"});ext="csv"}
+    const a=document.createElement("a");a.href=URL.createObjectURL(data);a.download=fname+"."+ext;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+  }catch(err){alert("Could not download: "+(err.message||err))}
+}
+$("wdl").onclick=()=>{
+  const rows=[];weekData(wk).forEach(g=>g.l.forEach(e=>rows.push({Industry:g.ind,Symbol:e.sym,Company:info(e.sym)[0],"Days hit":e.dates.join(", "),"Latest close":+e.close.toFixed(2),"Latest day change %":+e.chg.toFixed(2)})));
+  if(rows.length)saveRows(rows,"52 week "+mode,`industry_52week_${mode}_week_${wk}`);
+};
+$("wk").onchange=e=>{wk=e.target.value;renderWeek()};
+function setView(v){view=v;$("vd").setAttribute("aria-pressed",v==="day");$("vw").setAttribute("aria-pressed",v==="week");$("dayview").hidden=v!=="day";$("weekview").hidden=v!=="week";render()}
+$("vd").onclick=()=>setView("day");$("vw").onclick=()=>setView("week");
 $("q").oninput=render;
 $("rows").onchange=e=>{const t=e.target;if(t.dataset.sel!==undefined){sel[+t.dataset.sel]=t.checked;render()}};
 function setMode(m){mode=m;$("mh").setAttribute("aria-pressed",m==="high");$("ml").setAttribute("aria-pressed",m==="low");$("title").textContent=m==="high"?"New highs by day":"New lows by day";render()}
@@ -205,7 +261,7 @@ function loadRaw(list,text){
   for(const d of Object.keys(h)){const y=d.slice(0,4);(SRC[y]??={built:{DH:{},DL:{}}}).built.DH[d]=h[d];SRC[y].built.DL[d]=l[d]}
   srcText=text;setYear(Object.keys(SRC).sort().reverse()[0]);
 }
-$("demo").onclick=()=>loadRaw(demo(),"Showing randomly generated sample data for 30 symbols over about 11 years. Upload your own files to see real highs and lows.");
+$("demo").onclick=()=>{const l=demo(),I=["Information Technology","Financial Services","Healthcare","Metals & Mining","Automobile and Auto Components","Fast Moving Consumer Goods"];META={};l.forEach((x,i)=>META[x.sym]=[x.sym+" Ltd (sample)",I[i%I.length]]);loadRaw(l,"Showing randomly generated sample data for 30 symbols over about 11 years. Upload your own files to see real highs and lows.")}
 $("yr").onchange=e=>setYear(e.target.value);
 $("f").onchange=async e=>{
   const files=[...e.target.files];if(!files.length)return;
@@ -224,16 +280,26 @@ $("f").onchange=async e=>{
     setYear(Object.keys(SRC).sort().reverse()[0]);
   }catch(err){alert(err.message)}
 };
-(async()=>{
-  try{
-    const r=await fetch("portal_data/years.json",{cache:"no-store"});if(!r.ok)throw 0;
-    const j=await r.json();if(!j.years.length)throw 0;
-    SRC={};j.years.forEach(y=>SRC[y]={url:`portal_data/highs_lows_${y}.csv`});
-    srcText="Data updated "+j.updated+".";
-    await setYear(String(Math.max(...j.years)));
-  }catch(e){$("demo").click();srcText="No data files found yet, showing sample data. Run the update workflow first."}
+async function refresh(initial){
+  const r=await fetch("portal_data/years.json?t="+Date.now(),{cache:"no-store"});
+  if(!r.ok)throw new Error("no manifest");
+  const j=await r.json();if(!j.years.length)throw new Error("empty");
+  if(!initial&&j.updated===VER)return;          // nothing new yet
+  VER=j.updated;
+  try{const m=await fetch("portal_data/stocks.json?v="+encodeURIComponent(VER));if(m.ok)META=await m.json()}catch(e){}
+  const latest=String(Math.max(...j.years)),keep={open,op};
+  const pick=initial||!SRC[year]?latest:year;
+  const next={};
+  j.years.forEach(y=>{next[y]=(String(y)!==latest&&SRC[y])?SRC[y]:{url:`portal_data/highs_lows_${y}.csv?v=${encodeURIComponent(VER)}`}});
+  SRC=next;
+  srcText="Data updated "+j.updated+". This page refreshes automatically.";
+  await setYear(pick);
+  if(!initial&&days.includes(keep.open)){open=keep.open;op=keep.op}
   render();
-})();
+}
+refresh(true).catch(()=>{$("demo").click();srcText="No data files found yet, showing sample data. Run the update workflow first.";render()});
+setInterval(()=>refresh(false).catch(()=>{}),180000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh(false).catch(()=>{})});
 </script>
 </body>
 </html>

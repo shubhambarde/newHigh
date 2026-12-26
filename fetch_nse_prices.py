@@ -25,6 +25,13 @@ import yfinance as yf
 
 LIST_URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 HEADERS = {"User-Agent": "Mozilla/5.0"}
+INDEX_LISTS = [   # NSE index files that carry an Industry column
+    "https://nsearchives.nseindia.com/content/indices/ind_niftytotalmarket_list.csv",
+    "https://nsearchives.nseindia.com/content/indices/ind_niftymicrocap250_list.csv",
+]
+META_PATH = os.path.join("portal_data", "stocks.json")
+LOOKUPS = 400     # max Yahoo industry lookups per run for stocks NSE's lists do not cover
+NAMES = {}
 WINDOWS = [5, 14, 21, 63, 126, 252]      # 5d, 14d, 1m, 3m, 6m, 1y trading days
 CHUNK = 100                               # symbols per request batch
 OUT_DIR = "portal_data"
@@ -39,12 +46,44 @@ def get_symbols():
         df = pd.read_csv(io.StringIO(r.text))
         df.columns = [c.strip() for c in df.columns]
         df = df[df["SERIES"].str.strip() == "EQ"]
+        NAMES.update(dict(zip(df["SYMBOL"].str.strip(), df["NAME OF COMPANY"].str.strip())))
         syms = sorted(df["SYMBOL"].str.strip().unique())
         open("symbols.txt", "w").write("\n".join(syms))   # cached copy
         return syms
     except Exception as e:
         print("NSE list download failed, using cached symbols.txt:", e)
         return open("symbols.txt").read().split()
+
+def build_meta(symbols, active):
+    """portal_data/stocks.json: {symbol: [company name, industry]}. Cached between runs."""
+    meta = json.load(open(META_PATH)) if os.path.exists(META_PATH) else {}
+    for s in symbols:
+        m = meta.setdefault(s, ["", ""])
+        if NAMES.get(s):
+            m[0] = NAMES[s]
+    for url in INDEX_LISTS:
+        try:
+            r = requests.get(url, headers=HEADERS, timeout=30)
+            r.raise_for_status()
+            d = pd.read_csv(io.StringIO(r.text))
+            d.columns = [c.strip() for c in d.columns]
+            for sym, ind, name in zip(d["Symbol"], d["Industry"], d["Company Name"]):
+                m = meta.setdefault(str(sym).strip(), ["", ""])
+                m[1] = str(ind).strip()
+                m[0] = m[0] or str(name).strip()
+        except Exception as e:
+            print("industry list failed:", url, e)
+    todo = [s for s in active if not meta.get(s, ["", ""])[1]][:LOOKUPS]
+    for s in todo:                      # fill the gaps from Yahoo, remembered for next time
+        try:
+            info = yf.Ticker(s + ".NS").info
+            meta[s][1] = info.get("sector") or info.get("industry") or "Unclassified"
+        except Exception:
+            continue
+        time.sleep(0.3)
+    os.makedirs("portal_data", exist_ok=True)
+    json.dump(meta, open(META_PATH, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))
+    print(f"stocks.json: {len(meta)} stocks, {sum(1 for v in meta.values() if v[1])} with an industry")
 
 def extremes(d):
     """Return high_p / low_p (longest period reached) for each day of one stock."""
@@ -105,6 +144,10 @@ def main():
         g.to_csv(path, index=False)
         print(f"Wrote {path}: {len(g)} rows")
 
+    try:
+        build_meta(symbols, df["symbol"].unique())
+    except Exception as e:
+        print("could not build stocks.json:", e)
     years = sorted(int(f[11:15]) for f in os.listdir(OUT_DIR) if f.startswith("highs_lows_"))
     ist = timezone(timedelta(hours=5, minutes=30))
     json.dump({"years": years, "updated": datetime.now(ist).strftime("%d %b %Y, %H:%M IST")},
